@@ -218,8 +218,15 @@ pub mod test_utils {
                         prop.allocFlags.gpuDirectRDMACapable = 1;
                         
                         // HIP uses requestedHandleType (singular), CUDA uses requestedHandleTypes (plural)
-                        #[cfg(any(rocm_6_x, rocm_7_plus))]
+                        #[cfg(rocm_7_plus)]
                         {
+                            // ROCm 7 ships an anonymous union named __bindgen_anon_1
+                            prop.__bindgen_anon_1.requestedHandleType =
+                                rdmaxcel_sys::CU_MEM_HANDLE_TYPE_POSIX_FILE_DESCRIPTOR;
+                        }
+                        #[cfg(rocm_6_x)]
+                        {
+                            // ROCm 6.x bindings expose requestedHandleType directly
                             prop.requestedHandleType =
                                 rdmaxcel_sys::CU_MEM_HANDLE_TYPE_POSIX_FILE_DESCRIPTOR;
                         }

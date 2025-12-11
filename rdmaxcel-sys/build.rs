@@ -45,7 +45,8 @@ fn patch_hipified_files_rocm7(hip_src_dir: &Path) -> Result<(), Box<dyn std::err
     let cpp_file = hip_src_dir.join("rdmaxcel_hip.cpp");
     if cpp_file.exists() {
         let content = fs::read_to_string(&cpp_file)?;
-        let patched_content = content
+        let mut patched_content = rename_rdmaxcel_wrappers(&content);
+        patched_content = patched_content
             .replace("#include <hip/hip_runtime.h>", "#include <hip/hip_runtime.h>\n#include <hip/hip_version.h>")
             .replace("c10::cuda::CUDACachingAllocator", "c10::hip::HIPCachingAllocator")
             .replace("c10::cuda::CUDAAllocatorConfig", "c10::hip::HIPAllocatorConfig")
@@ -366,11 +367,22 @@ fn main() {}
 
 #[cfg(not(target_os = "macos"))]
 fn main() {
+    println!("cargo:rerun-if-env-changed=USE_ROCM");
     println!("cargo:rustc-link-lib=ibverbs");
     println!("cargo:rustc-link-lib=mlx5");
 
+    let force_rocm = env::var("USE_ROCM").ok().as_deref() == Some("1");
     let (is_rocm, compute_home, compute_lib_names, rocm_version) =
-        if let Ok(rocm_home) = build_utils::validate_rocm_installation() {
+        if force_rocm {
+            let rocm_home = build_utils::validate_rocm_installation().unwrap_or_else(|_| {
+                build_utils::print_rocm_error_help();
+                std::process::exit(1);
+            });
+            let version = build_utils::get_rocm_version(&rocm_home).unwrap_or((6, 0));
+            println!("cargo:warning=Using HIP/ROCm {} from {}", format!("{}.{}", version.0, version.1), rocm_home);
+            if version.0 >= 7 { println!("cargo:rustc-cfg=rocm_7_plus"); } else { println!("cargo:rustc-cfg=rocm_6_x"); }
+            (true, rocm_home, vec!["amdhip64", "hsa-runtime64"], version)
+        } else if let Ok(rocm_home) = build_utils::validate_rocm_installation() {
             let version = build_utils::get_rocm_version(&rocm_home).unwrap_or((6, 0));
             println!("cargo:warning=Using HIP/ROCm {} from {}", format!("{}.{}", version.0, version.1), rocm_home);
             if version.0 >= 7 { println!("cargo:rustc-cfg=rocm_7_plus"); } else { println!("cargo:rustc-cfg=rocm_6_x"); }
