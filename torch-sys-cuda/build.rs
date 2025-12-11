@@ -22,6 +22,14 @@ fn main() {}
 
 #[cfg(not(target_os = "macos"))]
 fn main() {
+    println!("cargo::rustc-check-cfg=cfg(use_rocm)");
+    println!("cargo::rerun-if-env-changed=USE_ROCM");
+    if std::env::var("USE_ROCM").ok().as_deref() == Some("1") {
+        println!("cargo:rustc-cfg=use_rocm");
+        println!("cargo:warning=torch-sys-cuda: skipping CUDA build because USE_ROCM=1");
+        return;
+    }
+
     // Use PyO3's Python discovery to find the correct Python library paths
     // This is more robust than hardcoding platform-specific paths
     let mut python_lib_dir: Option<String> = None;

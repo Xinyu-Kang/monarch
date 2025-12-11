@@ -13,6 +13,15 @@ fn main() {}
 
 #[cfg(not(target_os = "macos"))]
 fn main() {
+    println!("cargo:rustc-check-cfg=cfg(use_rocm)");
+    // Skip entirely when building for ROCm. NCCL is CUDA-only.
+    println!("cargo:rerun-if-env-changed=USE_ROCM");
+    if std::env::var("USE_ROCM").ok().as_deref() == Some("1") {
+        println!("cargo:rustc-cfg=use_rocm");
+        println!("cargo:warning=nccl-sys: skipping CUDA/NCCL build because USE_ROCM=1");
+        return;
+    }
+
     let mut builder = bindgen::Builder::default()
         .header("src/nccl.h")
         .clang_arg("-x")

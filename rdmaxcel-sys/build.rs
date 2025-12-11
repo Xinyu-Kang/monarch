@@ -509,7 +509,7 @@ fn main() {
 
             println!("cargo:rustc-cfg=cargo");
 
-            // Compile C files (rdmaxcel.c)
+            // Compile C files (rdmaxcel.c) into their own static lib
             if c_source_path.exists() {
                 let mut build = cc::Build::new();
                 build.file(&c_source_path).include(&code_dir).flag("-fPIC");
@@ -521,7 +521,7 @@ fn main() {
                 build.compile("rdmaxcel");
             }
 
-            // Compile C++ files (rdmaxcel.cpp)
+            // Compile C++ files (rdmaxcel.cpp) into a separate static lib
             if cpp_source_path.exists() {
                 let mut cpp_build = cc::Build::new();
                 cpp_build.file(&cpp_source_path).include(&code_dir).flag("-fPIC").cpp(true).flag("-std=gnu++20").flag("-Wno-unused-parameter").define("PYTORCH_C10_DRIVER_API_SUPPORTED", "1");
@@ -533,7 +533,14 @@ fn main() {
                 }
                 for include_dir in &libtorch_include_dirs { cpp_build.include(include_dir); }
                 if let Some(include_dir) = &python_config.include_dir { cpp_build.include(include_dir); }
-                cpp_build.compile("rdmaxcel");
+                cpp_build.compile("rdmaxcel_cpp");
+            }
+
+            // Ensure downstream crates can find both static libs.
+            if let Ok(out_dir) = std::env::var("OUT_DIR") {
+                println!("cargo:rustc-link-search=native={}", out_dir);
+                println!("cargo:rustc-link-lib=static=rdmaxcel");
+                println!("cargo:rustc-link-lib=static=rdmaxcel_cpp");
             }
 
             // Compile CUDA/HIP files
